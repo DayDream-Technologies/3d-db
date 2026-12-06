@@ -4,7 +4,7 @@
   "license": "MIT",
   "description": "MCP server for 3d-db — visualize your database in 3D from Claude, Cursor, Windsurf, or any MCP client",
   "type": "module",
-  "mcpName": "io.github.daydream-technologies/3d-db",
+  "mcpName": "io.github.DayDream-Technologies/3d-db",
   "bin": {
     "3d-db-mcp": "dist/index.js"
   },
@@ -13,6 +13,10 @@
     "static/",
     "README.md"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DayDream-Technologies/3d-db.git"
+  },
   "publishConfig": {
     "access": "public"
   },

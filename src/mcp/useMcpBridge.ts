@@ -14,7 +14,9 @@ export function useMcpBridge(): void {
     const token = params.get('token');
     if (!token) return;
 
-    const ws = new WebSocket(`ws://localhost:4242/ws?token=${encodeURIComponent(token)}`);
+    const ws = new WebSocket(
+      `ws://${window.location.host}/ws?token=${encodeURIComponent(token)}`
+    );
 
     ws.onmessage = (event: MessageEvent<string>) => {
       let msg: InboundMsg;

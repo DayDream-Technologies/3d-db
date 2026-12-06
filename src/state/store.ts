@@ -36,6 +36,13 @@ export type ProposalMeta = {
 
 export type ImportMode = "json" | "sql";
 
+/**
+ * "off" — no background sync
+ * "poll" — fetch `liveUrl` on an interval
+ * "bridge" — connect to a local 3d-db server via SSE (see public/docs/AGENT_INTEGRATION.md)
+ */
+export type LiveMode = "off" | "poll" | "bridge";
+
 type AppState = {
   /** Imported schema before row-count overrides (mutated by editor actions) */
   rawSchema: Schema | null;
@@ -68,6 +75,13 @@ type AppState = {
    */
   proposalSchema: Schema | null;
   proposalMeta: ProposalMeta;
+
+  liveMode: LiveMode;
+  /** Polling: URL to schema JSON (path under app base, or full http(s) URL) */
+  liveUrl: string;
+  liveIntervalMs: number;
+  /** Base URL for the local bridge, e.g. http://127.0.0.1:4176 (used when liveMode === "bridge") */
+  liveBridgeBase: string;
 
   /** Query builder + saved (persisted: savedQueries, includeQueriesInExport) */
   builderModel: QueryModel;
@@ -144,6 +158,16 @@ type AppState = {
   setIncludeQueriesInExport: (v: boolean) => void;
   exportSavedQueriesAsJson: () => string;
 
+  setLiveMode: (m: LiveMode) => void;
+  setLiveUrl: (u: string) => void;
+  setLiveIntervalMs: (n: number) => void;
+  setLiveBridgeBase: (u: string) => void;
+  /**
+   * Apply a JSON file snapshot from live sync (poll/bridge) — merges embedded queries, resets
+   * row count overrides, keeps layout seed, and mirrors into the import textarea.
+   */
+  reconcileLiveSchema: (jsonText: string) => void;
+
   setPracticeStep: (
     lessonId: string,
     stepId: string,
@@ -207,6 +231,11 @@ export const useAppStore = create<AppState>()(
       schemaDirty: false,
       proposalSchema: null,
       proposalMeta: null,
+
+      liveMode: "off" as LiveMode,
+      liveUrl: "/samples/live.json",
+      liveIntervalMs: import.meta.env.PROD ? 10_000 : 2_000,
+      liveBridgeBase: "http://127.0.0.1:4176",
 
       builderModel: initialBuilder(),
       activeQueryId: null,
@@ -831,6 +860,29 @@ export const useAppStore = create<AppState>()(
         set({ savedQueries: Array.from(byId.values()) });
       },
 
+      setLiveMode: (m) => set({ liveMode: m }),
+      setLiveUrl: (u) => set({ liveUrl: u }),
+      setLiveIntervalMs: (n) => set({ liveIntervalMs: Math.max(200, n) }),
+      setLiveBridgeBase: (u) => set({ liveBridgeBase: u.replace(/\/$/, "") }),
+
+      reconcileLiveSchema: (jsonText) => {
+        const { schema: raw, queries } = parseJsonSchemaWithQueries(jsonText);
+        set({ rowCountOverrides: {}, importText: jsonText, importMode: "json" });
+        get().importSavedQueriesMerge(queries);
+        const layoutSeed = get().layoutSeed;
+        const merged = applyOverrides(raw, {});
+        const layout = buildLayout(merged, layoutSeed);
+        set({
+          rawSchema: raw,
+          importedSchema: JSON.parse(JSON.stringify(raw)) as Schema,
+          schema: merged,
+          layout,
+          tips: analyzeTips(merged),
+          queryHighlight: null,
+          schemaDirty: false,
+        });
+      },
+
       setIncludeQueriesInExport: (v) => set({ includeQueriesInExport: v }),
 
       exportSavedQueriesAsJson: () => {
@@ -873,6 +925,10 @@ export const useAppStore = create<AppState>()(
         includeQueriesInExport: s.includeQueriesInExport,
         practiceProgress: s.practiceProgress,
         practiceAnswers: s.practiceAnswers,
+        liveMode: s.liveMode,
+        liveUrl: s.liveUrl,
+        liveIntervalMs: s.liveIntervalMs,
+        liveBridgeBase: s.liveBridgeBase,
       }),
     }
   )

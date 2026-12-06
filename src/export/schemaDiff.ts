@@ -55,7 +55,10 @@ function boolEq(a: boolean | undefined, b: boolean | undefined): boolean {
 
 function diffColumn(before: Column, after: Column): ColumnChange[] {
   const out: ColumnChange[] = [];
-  if ((before.type ?? "").trim() !== (after.type ?? "").trim()) {
+  if (
+    (before.type ?? "").trim().toLowerCase() !==
+    (after.type ?? "").trim().toLowerCase()
+  ) {
     out.push({ kind: "type", before: before.type, after: after.type });
   }
   const bNotNull = before.nullable === false;

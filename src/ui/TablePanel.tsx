@@ -8,10 +8,13 @@ import {
   Link2,
   Link2Off,
   AlertTriangle,
+  Send,
 } from "lucide-react";
 import { useAppStore } from "@/state/store";
 import { rowCountPercentiles } from "@/scene/tableScale";
 import type { Column, ForeignKeyRef } from "@/model/schema";
+import { toSql } from "@/export/toSql";
+import { hasSchemaChanges } from "@/export/schemaDiff";
 import { LearnLink } from "./LearnLink";
 
 const COMMON_TYPES = [
@@ -45,8 +48,13 @@ export function TablePanel() {
   const setSidebarTab = useAppStore((s) => s.setSidebarTab);
   const schemaDirty = useAppStore((s) => s.schemaDirty);
   const proposalSchema = useAppStore((s) => s.proposalSchema);
+  const liveBridgeBase = useAppStore((s) => s.liveBridgeBase);
+  const importedSchema = useAppStore((s) => s.importedSchema);
 
   const [newTableName, setNewTableName] = useState("");
+  const [pendingDdlState, setPendingDdlState] = useState<
+    "idle" | "sending" | "sent" | "err"
+  >("idle");
   const [newTableError, setNewTableError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -77,6 +85,46 @@ export function TablePanel() {
     }
     setRenaming(null);
     setRenameError(null);
+  };
+
+  const ddlToApply = useMemo(() => {
+    if (!schema) return null;
+    const { sql, diff } = toSql(importedSchema, schema, "postgres", {
+      includeDrops: false,
+      includeRowCountHints: true,
+    });
+    if (!hasSchemaChanges(diff)) return null;
+    if (!sql.trim()) return null;
+    return sql;
+  }, [importedSchema, schema]);
+
+  const postPendingDdl = () => {
+    if (!ddlToApply) return;
+    const base = liveBridgeBase.replace(/\/$/, "");
+    setPendingDdlState("sending");
+    void fetch(`${base}/pending-ddl`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sql: ddlToApply, dialect: "postgres" }),
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const t = await res.text();
+          throw new Error(t || res.statusText);
+        }
+        setPendingDdlState("sent");
+        setTimeout(() => setPendingDdlState("idle"), 2500);
+      })
+      .catch((e) => {
+        console.error(e);
+        setPendingDdlState("err");
+        alert(
+          e instanceof Error
+            ? e.message
+            : "Could not reach the 3d-db bridge. Is it running?"
+        );
+        setTimeout(() => setPendingDdlState("idle"), 3000);
+      });
   };
 
   if (proposalSchema) {
@@ -110,6 +158,32 @@ export function TablePanel() {
               Download the updated schema to keep your edits outside this
               browser.
             </p>
+            {ddlToApply && (
+              <p className="mt-1 text-amber-200/70">
+                Or queue this diff for your agent + DB via the local bridge at{" "}
+                <code className="text-amber-100/90">{liveBridgeBase}</code>.
+              </p>
+            )}
+            {ddlToApply && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded bg-amber-800/60 px-2 py-0.5 text-[11px] font-medium text-amber-50 hover:bg-amber-700/70 disabled:opacity-50"
+                  disabled={pendingDdlState === "sending" || !ddlToApply}
+                  onClick={postPendingDdl}
+                >
+                  <Send className="h-3 w-3" />
+                  {pendingDdlState === "sending"
+                    ? "Queuing…"
+                    : pendingDdlState === "sent"
+                    ? "Queued for agent"
+                    : "Request agent apply"}
+                </button>
+                {pendingDdlState === "err" && (
+                  <span className="text-rose-300">Bridge unreachable</span>
+                )}
+              </div>
+            )}
           </div>
           <button
             type="button"

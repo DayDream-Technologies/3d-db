@@ -1,0 +1,13 @@
+{
+  "name": "Live (agent) — replace this file",
+  "tables": [
+    {
+      "name": "items",
+      "rowCount": 0,
+      "columns": [
+        { "name": "id", "type": "uuid", "primaryKey": true },
+        { "name": "label", "type": "text", "nullable": false }
+      ]
+    }
+  ]
+}

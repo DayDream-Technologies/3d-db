@@ -20,16 +20,37 @@ function getTableName(ast: CreateTableAst): string {
   return t.table;
 }
 
+/** node-sql-parser nests names as column.expr.column or column.column.expr.value. */
+function readColumnName(node: unknown): string | null {
+  if (typeof node === "string") {
+    const trimmed = node.trim();
+    return trimmed || null;
+  }
+  if (!node || typeof node !== "object") return null;
+  const n = node as { column?: unknown; expr?: unknown; value?: unknown };
+  if (typeof n.value === "string" && n.value.trim()) return n.value.trim();
+  if (typeof n.column === "string" && n.column.trim()) return n.column.trim();
+  if (n.expr && typeof n.expr === "object") {
+    const fromExpr = readColumnName(n.expr);
+    if (fromExpr) return fromExpr;
+  }
+  if (n.column && typeof n.column === "object") {
+    const fromColumn = readColumnName(n.column);
+    if (fromColumn) return fromColumn;
+  }
+  return null;
+}
+
 function parseColumnDefinition(def: unknown): Column | null {
   if (!def || typeof def !== "object") return null;
   const d = def as {
     resource?: string;
-    column?: { expr: { type: string; column: string } };
+    column?: unknown;
     definition?: { dataType?: string; length?: number };
-    primary_key?: { column: string };
+    primary_key?: unknown;
     reference_definition?: {
       table: Array<{ table: string }>;
-      definition: Array<{ column: string }>;
+      definition: unknown[];
     };
     nullable?: { value: string };
     unique?: boolean;
@@ -37,13 +58,14 @@ function parseColumnDefinition(def: unknown): Column | null {
     constraint_type?: string;
   };
 
-  if (d.resource !== "column" || !d.column?.expr?.column) return null;
-
-  const name = d.column.expr.column;
+  if (d.resource !== "column") return null;
+  const name = readColumnName(d.column);
+  if (!name) return null;
   const dataType = d.definition?.dataType ?? "unknown";
   const length = d.definition?.length;
-  const typeStr =
-    length != null ? `${String(dataType)}(${length})` : String(dataType);
+  const typeStr = (
+    length != null ? `${String(dataType)}(${length})` : String(dataType)
+  ).toLowerCase();
 
   const col: Column = {
     name,
@@ -53,13 +75,18 @@ function parseColumnDefinition(def: unknown): Column | null {
 
   if (d.primary_key || d.key === "primary key") {
     col.primaryKey = true;
+    col.nullable = false;
   }
 
   const ref = d.reference_definition;
-  if (ref?.table?.[0]?.table && ref.definition?.[0]?.column) {
+  const refTable = ref?.table?.[0]?.table;
+  const refColumn = ref?.definition?.[0]
+    ? readColumnName(ref.definition[0])
+    : null;
+  if (refTable && refColumn) {
     col.foreignKey = {
-      table: ref.table[0].table,
-      column: ref.definition[0].column,
+      table: refTable,
+      column: refColumn,
     };
   }
 
@@ -78,14 +105,8 @@ function extractColumns(ast: CreateTableAst): Column[] {
     const d = def as { constraint_type?: string; definition?: unknown[] };
     if (d.constraint_type === "primary key" && Array.isArray(d.definition)) {
       for (const pk of d.definition) {
-        if (
-          pk &&
-          typeof pk === "object" &&
-          "column" in pk &&
-          typeof (pk as { column: string }).column === "string"
-        ) {
-          pkColumns.add((pk as { column: string }).column);
-        }
+        const pkName = readColumnName(pk);
+        if (pkName) pkColumns.add(pkName);
       }
     }
   }
@@ -93,7 +114,10 @@ function extractColumns(ast: CreateTableAst): Column[] {
   for (const def of defs) {
     const col = parseColumnDefinition(def);
     if (col) {
-      if (pkColumns.has(col.name)) col.primaryKey = true;
+      if (col.primaryKey || pkColumns.has(col.name)) {
+        col.primaryKey = true;
+        col.nullable = false;
+      }
       columns.push(col);
     }
   }

@@ -4,6 +4,7 @@ import { Toolbar } from "./ui/Toolbar";
 import { Sidebar } from "./ui/Sidebar";
 import { useAppStore } from "./state/store";
 import { useMcpBridge } from './mcp/useMcpBridge';
+import { LiveSyncEffects } from "./sync/LiveSyncEffects";
 
 export default function App() {
   useMcpBridge();
@@ -19,6 +20,7 @@ export default function App() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-surface">
+      <LiveSyncEffects />
       <Toolbar
         onScreenshot={() => screenshotRef.current?.()}
         onFitView={() => fitViewRef.current?.()}

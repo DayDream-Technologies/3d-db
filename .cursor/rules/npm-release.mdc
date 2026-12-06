@@ -1,0 +1,14 @@
+---
+description: How @daydream-technologies/3d-db-mcp gets a new npm version
+alwaysApply: true
+---
+
+# npm package versions
+
+`@daydream-technologies/3d-db-mcp` is released by `.github/workflows/publish-mcp.yml`.
+
+Do not bump `mcp-server/package.json` or `mcp-server/server.json`, and do not create `v*` tags, as part of feature work. The version on npm is the source of truth. The next push to `main` that changes the visualizer (`src/`, `public/`, the root build inputs) or `mcp-server/` runs that workflow, increments the patch version, publishes to npm, and tags the release.
+
+Leave the version files at whatever is already committed. Shipping the work to `main` is the release.
+
+Publish authenticates with GitHub Actions OIDC (npm trusted publishing), not `NPM_TOKEN`. The trusted publisher on npmjs.com must name workflow file `publish-mcp.yml` and allow direct `npm publish`.

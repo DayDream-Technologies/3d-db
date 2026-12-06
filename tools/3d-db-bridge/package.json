@@ -1,0 +1,17 @@
+{
+  "name": "3d-db-bridge",
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Local HTTP + SSE bridge for the 3d-db schema viewer (see public/docs/AGENT_INTEGRATION.md)",
+  "bin": {
+    "3d-db": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build",
+    "dev": "node dist/cli.js serve"
+  }
+}
