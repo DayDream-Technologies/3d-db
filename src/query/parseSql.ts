@@ -23,14 +23,34 @@ export type ParseSqlResult =
 
 const sqlParser = new Parser();
 
+/** node-sql-parser nests a name as a string or as column.expr.value. */
+function columnName(node: unknown): string {
+  if (typeof node === "string") {
+    const trimmed = node.trim();
+    return trimmed || "?";
+  }
+  if (!node || typeof node !== "object") return "?";
+  const n = node as { column?: unknown; expr?: unknown; value?: unknown };
+  if (typeof n.value === "string" && n.value.trim()) return n.value.trim();
+  if (typeof n.column === "string" && n.column.trim()) return n.column.trim();
+  if (n.expr && typeof n.expr === "object") {
+    const fromExpr = columnName(n.expr);
+    if (fromExpr !== "?") return fromExpr;
+  }
+  if (n.column && typeof n.column === "object") {
+    const fromColumn = columnName(n.column);
+    if (fromColumn !== "?") return fromColumn;
+  }
+  return "?";
+}
+
 function toValExpr(n: any): ValExpr {
   const p = sqlParser;
   if (!n || typeof n !== "object") {
     return { k: "raw", sql: "?" };
   }
   if (n.type === "column_ref") {
-    const col =
-      typeof n.column === "string" ? n.column : String(n.column?.expr?.value ?? "?");
+    const col = columnName(n.column);
     const t = n.table;
     if (t && typeof t === "string") {
       return { k: "col", table: t, column: col };
@@ -136,7 +156,7 @@ function toCoreModel(s: any): QueryModel | null {
     m.groupBy = s.groupby.columns.map((g: any) => {
       if (g.type === "column_ref") {
         const t = g.table;
-        const col = typeof g.column === "string" ? g.column : "?";
+        const col = columnName(g.column);
         return t ? `${t}.${col}` : col;
       }
       return "?";
@@ -208,7 +228,7 @@ function toSelectItem(col: Column & { expr?: any; as?: any }): SelectItem | null
     return {
       k: "col",
       table: cr.table ?? undefined,
-      column: typeof cr.column === "string" ? cr.column : String(cr.column),
+      column: columnName(cr.column),
       alias: colAsString(col as any) || undefined,
     };
   }
@@ -366,8 +386,7 @@ function toOrderKey(
   let expr = "";
   if (ex?.type === "column_ref") {
     const t = ex.table;
-    const c = ex.column;
-    const cs = typeof c === "string" ? c : "?";
+    const cs = columnName(ex.column);
     expr = t ? `${t}.${cs}` : cs;
   } else {
     expr = "1";

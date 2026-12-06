@@ -1,0 +1,30 @@
+---
+description: New or changed visualizer and MCP logic ships with a Vitest test
+alwaysApply: true
+---
+
+# Tests for logic changes
+
+When you add or change logic in `src/` or `mcp-server/src/`, add or update a Vitest test in the same change. Skip the 3D canvas, scene components, and panel layout.
+
+- Visualizer tests live next to the module as `*.test.ts` and run with `npm test`.
+- Published MCP tests live in `mcp-server/src/*.test.ts` and run with `npm test --prefix mcp-server`.
+- Cover the behavior a later change could break: parse results, diff status, export text, store transitions, and the message each MCP tool sends.
+- A new pure function gets at least one test that calls it and asserts the result. A bug fix gets a test that fails on the old behavior.
+
+```ts
+import { describe, expect, it } from "vitest";
+import { diffSchema } from "./schemaDiff";
+
+describe("diffSchema", () => {
+  it("treats INTEGER and integer as the same type", () => {
+    const diff = diffSchema(
+      { name: "s", tables: [{ name: "users", columns: [{ name: "id", type: "INTEGER" }] }] },
+      { name: "s", tables: [{ name: "users", columns: [{ name: "id", type: "integer" }] }] }
+    );
+    expect(diff.modifiedTables).toHaveLength(0);
+  });
+});
+```
+
+GitHub Actions runs both suites on pull requests and on pushes to `main`. Do not merge logic that fails `npm test`.

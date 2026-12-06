@@ -13,22 +13,7 @@ Steps that must be done manually before CI can publish automatically.
 3. Name it `daydream-technologies` (this creates the `@daydream-technologies` scope)
 4. Add any team members who should have publish access
 
-### 2. Generate an npm access token
-
-1. On npmjs.com → click your avatar → **Access Tokens**
-2. Click **Generate New Token** → choose **Automation** (for CI)
-3. Copy the token (you won't see it again)
-
-### 3. Add the token to GitHub Actions secrets
-
-1. Go to the repo on GitHub: `github.com/DayDream-Technologies/3d-db`
-2. **Settings** → **Secrets and variables** → **Actions**
-3. Click **New repository secret**
-4. Name: `NPM_TOKEN`
-5. Value: paste the token from step 2
-6. Click **Add secret**
-
-### 4. Install the MCP Publisher CLI (local machine)
+### 2. Install the MCP Publisher CLI (local machine)
 
 ```bash
 brew install mcp-publisher
@@ -41,7 +26,7 @@ curl -sL "https://github.com/modelcontextprotocol/registry/releases/download/lat
 sudo mv mcp-publisher /usr/local/bin/
 ```
 
-### 5. Authenticate with the MCP Registry
+### 3. Authenticate with the MCP Registry
 
 ```bash
 cd mcp-server
@@ -50,7 +35,7 @@ mcp-publisher login github
 
 This opens a browser for GitHub OAuth. The namespace `io.github.DayDream-Technologies/*` is tied to the `DayDream-Technologies` GitHub org. The registry name is case-sensitive and must match that org login.
 
-### 6. First-time publish to the MCP Registry
+### 4. First-time publish to the MCP Registry
 
 After the npm package is live (either via CI or manual `npm publish`):
 
@@ -65,7 +50,7 @@ Verify it shows up:
 curl "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.DayDream-Technologies/3d-db"
 ```
 
-### 7. Request GitHub curated registry listing
+### 5. Request GitHub curated registry listing
 
 Email **partnerships@github.com** with:
 

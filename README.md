@@ -95,6 +95,10 @@ The in-app **Import** tab links to `public/docs` (same files).
 
 Paste PostgreSQL-style `CREATE TABLE` statements (including `REFERENCES`). Row counts are **not** in DDL — add them via extended JSON or edit in the **Table** tab.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 [MIT](LICENSE).
