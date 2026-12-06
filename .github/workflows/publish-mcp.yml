@@ -16,8 +16,12 @@ on:
       - "tsconfig.node.json"
       - "package.json"
       - "package-lock.json"
-      - ".github/workflows/publish-mcp.yml"
   workflow_dispatch:
+    inputs:
+      registry_version:
+        description: "Register this version if it is already on npm. Leave empty to bump and publish."
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -40,43 +44,69 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
+      - name: Choose version
+        id: version
+        env:
+          REGISTRY_VERSION: ${{ inputs.registry_version }}
+        run: |
+          set -euo pipefail
+          if [ -n "${REGISTRY_VERSION}" ]; then
+            if ! printf '%s' "$REGISTRY_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "registry_version must look like 0.1.4"
+              exit 1
+            fi
+            VERSION="$REGISTRY_VERSION"
+            echo "publish_npm=false" >> "$GITHUB_OUTPUT"
+            echo "Registering existing npm version ${VERSION}"
+          else
+            CURRENT=$(npm view @daydream-technologies/3d-db-mcp version)
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+            PATCH=$((PATCH + 1))
+            VERSION="${MAJOR}.${MINOR}.${PATCH}"
+            echo "publish_npm=true" >> "$GITHUB_OUTPUT"
+            echo "previous=$CURRENT" >> "$GITHUB_OUTPUT"
+            echo "Publishing ${VERSION} (npm was ${CURRENT})"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Install dependencies
+        if: steps.version.outputs.publish_npm == 'true'
         run: |
           npm ci
           npm ci --prefix mcp-server
 
       - name: Test MCP server
+        if: steps.version.outputs.publish_npm == 'true'
         run: npm test --prefix mcp-server
 
       - name: Build visualizer
+        if: steps.version.outputs.publish_npm == 'true'
         run: npm run build
 
       - name: Build MCP server
+        if: steps.version.outputs.publish_npm == 'true'
         run: npm run build --prefix mcp-server
 
       - name: Bundle static assets into MCP package
+        if: steps.version.outputs.publish_npm == 'true'
         run: rm -rf mcp-server/static && cp -r dist mcp-server/static
 
-      - name: Bump patch version from npm
-        id: version
+      - name: Write version into the package
         working-directory: mcp-server
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          CURRENT=$(npm view @daydream-technologies/3d-db-mcp version)
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
-          PATCH=$((PATCH + 1))
-          VERSION="${MAJOR}.${MINOR}.${PATCH}"
           npm pkg set "version=$VERSION"
           jq --arg v "$VERSION" '.version = $v | .packages[0].version = $v' server.json > server.json.tmp
           mv server.json.tmp server.json
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "previous=$CURRENT" >> "$GITHUB_OUTPUT"
-          echo "Publishing ${VERSION} (npm was ${CURRENT})"
 
       - name: Use an npm that supports trusted publishing
+        if: steps.version.outputs.publish_npm == 'true'
         run: npm install -g "npm@^11.5.1"
 
       - name: Publish to npm
+        if: steps.version.outputs.publish_npm == 'true'
         working-directory: mcp-server
         run: |
           npm --version
@@ -84,10 +114,29 @@ jobs:
           npm publish
 
       - name: Tag release
+        if: steps.version.outputs.publish_npm == 'true'
         continue-on-error: true
         run: |
           git tag "v${{ steps.version.outputs.version }}"
           git push origin "v${{ steps.version.outputs.version }}"
+
+      - name: Wait until npm lists this version
+        working-directory: mcp-server
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            FOUND=$(npm view "@daydream-technologies/3d-db-mcp@${VERSION}" version 2>/dev/null || true)
+            if [ "$FOUND" = "$VERSION" ]; then
+              echo "npm lists ${VERSION}"
+              exit 0
+            fi
+            echo "npm does not list ${VERSION} yet (${i}/30)"
+            sleep 10
+          done
+          echo "Timed out waiting for ${VERSION} to appear on npm"
+          exit 1
 
       - name: Download MCP Publisher
         run: |
@@ -95,7 +144,15 @@ jobs:
           curl -sL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_${ARCH}.tar.gz" | tar xz mcp-publisher
 
       - name: Publish to MCP Registry
+        working-directory: mcp-server
         run: |
-          cd mcp-server
+          set -euo pipefail
           ../mcp-publisher login github-oidc
-          ../mcp-publisher publish
+          for i in $(seq 1 6); do
+            if ../mcp-publisher publish; then
+              exit 0
+            fi
+            echo "Registry publish failed (${i}/6). The registry can lag behind npm."
+            sleep 20
+          done
+          exit 1
