@@ -1,103 +1,89 @@
 # 3D Database Visualizer
 
-Web-based **3D schema visualization** (React + Vite + [react-three-fiber](https://github.com/pmndrs/react-three-fiber)) inspired by [DBVisualize-3D](https://github.com/halftruths/DBVisualize-3D), with:
+See your database schema in 3D from Claude, Cursor, Windsurf, or VS Code. Tables scale with row count, foreign keys light up on hover, and your AI can load, preview, and query the picture without cloning this repository.
 
-- **Table size ∝ row count** (cube edge scales with ∛rows) to surface **bloat**
-- **Hover column chips** to highlight **shared keys / FK paths**
-- **Simplification tips** (heuristics from PK/FK/index/width/nullable + row stats)
-- **SELECT query highlight** (tables + join edges dimmed / emphasized)
-- **AI-friendly export** (structured JSON + Markdown for agents)
-- **Static / client-only** — paste JSON or SQL DDL; no server required
-- **Tips → Practice** — guided SQL + schema exercises from [`src/learn/lessons.md`](src/learn/lessons.md) (bundled; a copy is at [`public/learn/lessons.md`](public/learn/lessons.md) for static fetches) with structural checks and answer keys
+Live demo: https://daydream-technologies.github.io/3d-db/
 
-## AI tool integration (MCP)
+A plain-language explanation for reviewers and non-technical readers: [docs/ABOUT.md](docs/ABOUT.md).
 
-Connect Claude Desktop, Claude Code, Cursor, Windsurf, or VS Code so your AI can visualize your database in 3D on command. **No cloning or dev server needed** — the visualizer is bundled inside the npm package.
+- **Table size tracks row count** so large tables stand out
+- **Hover a column** to follow shared keys and foreign-key paths
+- **Simplification tips** from primary keys, foreign keys, indexes, width, and nullability
+- **Query highlight** dims tables a `SELECT` does not touch and draws the joins
+- **Proposal preview** shows a migration in 3D before you accept it
+- **Paste JSON or SQL** — the viewer is static; your AI tool talks to the database
 
-Run this once in your terminal (Node.js 18+ required):
+## Quick start
 
-```
+Node.js 18 or later. Run this once:
+
+```bash
 npx --yes --package @daydream-technologies/3d-db-mcp 3d-db-mcp setup
 ```
 
-Then restart your AI tool and ask it: *"Load my database schema into the 3D visualizer"* — a browser window opens automatically.
+Restart your AI tool and ask: "Load my database schema into the 3D visualizer." A browser tab opens on localhost.
 
-→ **Full setup guide, all AI tools, and tool reference: [`mcp-server/README.md`](mcp-server/README.md)**
+The setup command configures Claude Desktop, Claude Code, Cursor, and Windsurf. For VS Code, tool details, and how the server works, see [mcp-server/README.md](mcp-server/README.md).
 
----
+Agents in another repository can follow [SKILL.md](SKILL.md) alone. That file installs the published package and operates the visualizer without cloning this repo.
 
-## Quick start (contributing / developing this project)
+## What your AI can do
 
----
+| Tool | What it does | Example prompt |
+|------|----------------|----------------|
+| `load_schema` | Replace the diagram with JSON or SQL `CREATE TABLE` text | "Load my database schema into the 3D visualizer" |
+| `preview_schema_proposal` | Show a proposed schema without replacing the accepted baseline | "Preview this migration in 3D before I apply it" |
+| `highlight_query` | Dim unrelated tables and draw the join path for a `SELECT` | "Show me how this query touches the database" |
+| `get_schema` | Read tables, relationships, row counts, and tips from the open viewer | "What does my schema look like right now? Any issues?" |
+
+## Schema format
+
+`load_schema` accepts a JSON object with a `tables` array, or PostgreSQL-style `CREATE TABLE` statements. `preview_schema_proposal` accepts JSON only. Row counts are not in DDL — set `rowCount` in JSON or edit them in the **Table** tab.
+
+```json
+{
+  "name": "Demo",
+  "tables": [
+    {
+      "name": "users",
+      "rowCount": 100,
+      "columns": [
+        { "name": "id", "type": "int", "primaryKey": true },
+        { "name": "email", "type": "text", "nullable": false, "indexed": true }
+      ]
+    }
+  ]
+}
+```
+
+Full field list: [docs/SCHEMA_FORMAT.md](docs/SCHEMA_FORMAT.md).
+
+## Importing a real database
+
+- [Supabase](docs/IMPORT_SUPABASE.md)
+- [Postgres](docs/IMPORT_POSTGRES.md)
+- [MySQL](docs/IMPORT_MYSQL.md)
+- [MongoDB](docs/IMPORT_MONGODB.md)
+
+The in-app **Import** tab links to the same guides under `public/docs`.
+
+## Contributing
 
 ```bash
+git clone https://github.com/DayDream-Technologies/3d-db.git
+cd 3d-db
 npm install
 npm run dev
 ```
 
-Open the URL shown (e.g. `http://localhost:5173/`). The **e-commerce** sample loads automatically.
-
-**Agent proposal preview (this repo + dev server):** Use the **Agent** sidebar tab to preview LLM-proposed schema JSON against the accepted baseline, then **Export** for migration SQL. Optional gitignored workspace files live under `.3d-db-workspace/` (see [`.cursor/skills/3d-db-workspace-schema/SKILL.md`](.cursor/skills/3d-db-workspace-schema/SKILL.md)). Cursor agents can load [`.cursor/skills/3d-db-visualizer-proposals/SKILL.md`](.cursor/skills/3d-db-visualizer-proposals/SKILL.md) for the full workflow.
-
-## Build & GitHub Pages
+Open the URL Vite prints. The e-commerce sample loads automatically.
 
 ```bash
-npm run build
-npm run preview   # optional local check of dist/
+npm test
+npm test --prefix mcp-server
 ```
 
-### Automated deploy (recommended)
-
-`.github/workflows/deploy.yml` builds and publishes to Pages on every push to `main`.
-
-1. In your repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-2. Push to `main`. The workflow will:
-   - install deps (`npm ci`)
-   - compute the correct base path via `actions/configure-pages` and set `VITE_BASE_PATH` (e.g. `/3d-db/`)
-   - `npm run build`, copy `index.html` → `404.html` for SPA fallback, and upload `dist/`
-   - deploy to the `github-pages` environment
-
-The site will be published at `https://<user>.github.io/3d-db/`.
-
-### Manual deploy alternative
-
-```bash
-npm run deploy      # uses gh-pages to push dist/ to the gh-pages branch
-```
-
-`vite.config.ts` honors `VITE_BASE_PATH` when set (CI), otherwise falls back to `./` (local dev + `gh-pages`-branch hosting).
-
-## Project layout
-
-| Path | Purpose |
-|------|---------|
-| `public/samples/*.json` | Bundled sample schemas + row counts |
-| `public/docs/*.md` | Import guides & JSON format (linked from the UI) |
-| `docs/*.md` | Same markdown for browsing on GitHub |
-| `src/scene/` | Three.js / R3F scene, layout, hover edges |
-| `src/parsers/` | JSON + SQL (`CREATE TABLE`) → internal model |
-| `src/analysis/` | Tips + SQL SELECT parsing for highlights |
-| `src/export/` | JSON + Markdown for LLMs |
-
-## Importing real databases
-
-See:
-
-- [docs/SCHEMA_FORMAT.md](docs/SCHEMA_FORMAT.md)
-- [docs/IMPORT_SUPABASE.md](docs/IMPORT_SUPABASE.md)
-- [docs/IMPORT_POSTGRES.md](docs/IMPORT_POSTGRES.md)
-- [docs/IMPORT_MYSQL.md](docs/IMPORT_MYSQL.md)
-- [docs/IMPORT_MONGODB.md](docs/IMPORT_MONGODB.md)
-
-The in-app **Import** tab links to `public/docs` (same files).
-
-## SQL DDL support
-
-Paste PostgreSQL-style `CREATE TABLE` statements (including `REFERENCES`). Row counts are **not** in DDL — add them via extended JSON or edit in the **Table** tab.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Build, GitHub Pages, and the project layout are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

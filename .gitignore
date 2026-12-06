@@ -15,6 +15,9 @@ dist-ssr
 # Local full schema + agent workspace (never commit)
 .3d-db-workspace/
 
+# Connection strings and other secrets (never commit)
+.env*
+
 # Editor
 .vscode/*
 !.vscode/extensions.json
